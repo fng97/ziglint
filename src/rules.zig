@@ -55,16 +55,15 @@ pub const Rule = enum(u16) {
     }
 
     pub const Config = blk: {
-        const enum_fields = @typeInfo(Rule).@"enum".fields;
-        var field_names: [enum_fields.len][:0]const u8 = undefined;
-        var field_types: [enum_fields.len]type = undefined;
-        var field_attrs: [enum_fields.len]std.builtin.Type.StructField.Attributes = undefined;
+        const all_rules = std.meta.tags(Rule);
+        var field_names: [all_rules.len][:0]const u8 = undefined;
+        var field_types: [all_rules.len]type = undefined;
+        var field_attrs: [all_rules.len]std.lang.Type.Struct.FieldAttributes = undefined;
 
-        for (enum_fields, 0..) |field, i| {
-            const rule: Rule = @enumFromInt(field.value);
+        for (all_rules, 0..) |rule, i| {
             const ConfigT = rule.ConfigType();
             const default_value: ConfigT = .{};
-            field_names[i] = field.name;
+            field_names[i] = @tagName(rule);
             field_types[i] = ConfigT;
             field_attrs[i] = .{
                 .default_value_ptr = @ptrCast(&default_value),
@@ -86,12 +85,9 @@ pub const Rule = enum(u16) {
 
     /// Whether the rule is enabled when the config file says nothing.
     pub fn defaultEnabled(self: Rule) bool {
-        inline for (@typeInfo(Rule).@"enum".fields) |field| {
-            if (field.value == @intFromEnum(self)) {
-                return @field(Rule.Config{}, field.name).enabled;
-            }
+        switch (self) {
+            inline else => |tag| return @field(Rule.Config{}, @tagName(tag)).enabled,
         }
-        return true;
     }
 
     // ANSI escape codes
@@ -475,11 +471,12 @@ fn writeHighlightedStructInit(writer: *std.Io.Writer, code: []const u8, type_col
 
 /// Generates a config struct with `enabled: bool` plus any extra fields.
 fn RuleConfig(comptime Extra: type, comptime enabled_by_default: bool) type {
-    const extra_fields = @typeInfo(Extra).@"struct".fields;
+    const extra = @typeInfo(Extra).@"struct";
+    const extra_len = extra.field_names.len;
 
-    var field_names: [1 + extra_fields.len][:0]const u8 = undefined;
-    var field_types: [1 + extra_fields.len]type = undefined;
-    var field_attrs: [1 + extra_fields.len]std.builtin.Type.StructField.Attributes = undefined;
+    var field_names: [1 + extra_len][:0]const u8 = undefined;
+    var field_types: [1 + extra_len]type = undefined;
+    var field_attrs: [1 + extra_len]std.lang.Type.Struct.FieldAttributes = undefined;
 
     const default_enabled: bool = enabled_by_default;
     field_names[0] = "enabled";
@@ -488,14 +485,10 @@ fn RuleConfig(comptime Extra: type, comptime enabled_by_default: bool) type {
         .default_value_ptr = @ptrCast(&default_enabled),
     };
 
-    for (extra_fields, 0..) |f, i| {
-        field_names[1 + i] = f.name;
-        field_types[1 + i] = f.type;
-        field_attrs[1 + i] = .{
-            .@"comptime" = f.is_comptime,
-            .@"align" = f.alignment,
-            .default_value_ptr = f.default_value_ptr,
-        };
+    for (extra.field_names, extra.field_types, extra.field_attrs, 0..) |name, T, attrs, i| {
+        field_names[1 + i] = name;
+        field_types[1 + i] = T;
+        field_attrs[1 + i] = attrs;
     }
 
     return @Struct(.auto, null, &field_names, &field_types, &field_attrs);
@@ -602,11 +595,10 @@ test "Z035 names the alias and the qualified path" {
 }
 
 test "every rule documents itself" {
-    inline for (@typeInfo(Rule).@"enum".fields) |field| {
-        const rule: Rule = @enumFromInt(field.value);
+    inline for (comptime std.meta.tags(Rule)) |rule| {
         const meta = rule_docs.parseFrontmatter(rule.documentation());
 
-        try std.testing.expectEqualStrings(field.name, meta.rule orelse "");
+        try std.testing.expectEqualStrings(@tagName(rule), meta.rule orelse "");
         try std.testing.expect(meta.title.len > 0);
 
         const enabled = meta.enabled orelse return error.MissingEnabledInFrontmatter;

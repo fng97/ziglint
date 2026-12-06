@@ -19,10 +19,9 @@ pub fn printIndex(writer: *std.Io.Writer, use_color: bool) !void {
     const d = if (use_color) dim else "";
     const r = if (use_color) reset else "";
 
-    inline for (std.meta.fields(rules.Rule)) |field| {
-        const rule: rules.Rule = @enumFromInt(field.value);
-        const meta = rule_docs.parseFrontmatter(rule_docs.get(field.name));
-        try writer.print("{s}{s}{s}  {s}", .{ y, field.name, r, meta.title });
+    inline for (comptime std.meta.tags(rules.Rule)) |rule| {
+        const meta = rule_docs.parseFrontmatter(rule_docs.get(@tagName(rule)));
+        try writer.print("{s}{s}{s}  {s}", .{ y, @tagName(rule), r, meta.title });
         if (!rule.defaultEnabled()) {
             try writer.print("{s} (disabled by default){s}", .{ d, r });
         }
@@ -60,19 +59,20 @@ fn writeStatus(writer: *std.Io.Writer, rule: rules.Rule, config: *const FileConf
 /// Prints settings the project changed from the defaults. A rule with no
 /// overrides prints nothing, so the header stays out of the way.
 fn writeConfigOverrides(writer: *std.Io.Writer, rule: rules.Rule, config: *const FileConfig, d: []const u8, r: []const u8) !void {
-    inline for (@typeInfo(rules.Rule).@"enum".fields) |field| {
-        if (field.value == @intFromEnum(rule)) {
-            const rule_config = @field(config.rules, field.name);
+    switch (rule) {
+        inline else => |tag| {
+            const rule_config = @field(config.rules, @tagName(tag));
             const Defaults = @TypeOf(rule_config);
-            inline for (std.meta.fields(Defaults)) |cfg_field| {
-                if (cfg_field.type == bool) continue; // handled by writeStatus
-                const effective = @field(rule_config, cfg_field.name);
-                const default = @field(Defaults{}, cfg_field.name);
+            const info = @typeInfo(Defaults).@"struct";
+            inline for (info.field_names, info.field_types) |name, T| {
+                if (T == bool) continue; // handled by writeStatus
+                const effective = @field(rule_config, name);
+                const default = @field(Defaults{}, name);
                 if (effective != default) {
-                    try writer.print("{s}{s}: {} (default: {}){s}\n", .{ d, cfg_field.name, effective, default, r });
+                    try writer.print("{s}{s}: {} (default: {}){s}\n", .{ d, name, effective, default, r });
                 }
             }
-        }
+        },
     }
 }
 

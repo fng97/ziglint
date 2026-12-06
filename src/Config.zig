@@ -20,21 +20,15 @@ pub fn getLineLength(self: *const Config) u32 {
 
 /// Check if a rule is enabled (considering config).
 pub fn isRuleEnabled(self: *const Config, rule: Rule) bool {
-    inline for (@typeInfo(Rule).@"enum".fields) |field| {
-        if (field.value == @intFromEnum(rule)) {
-            return @field(self.rules, field.name).enabled;
-        }
+    switch (rule) {
+        inline else => |tag| return @field(self.rules, @tagName(tag)).enabled,
     }
-    return true;
 }
 
 /// Set whether a rule is enabled.
 pub fn setRuleEnabled(self: *Config, rule: Rule, enabled: bool) void {
-    inline for (@typeInfo(Rule).@"enum".fields) |field| {
-        if (field.value == @intFromEnum(rule)) {
-            @field(self.rules, field.name).enabled = enabled;
-            return;
-        }
+    switch (rule) {
+        inline else => |tag| @field(self.rules, @tagName(tag)).enabled = enabled,
     }
 }
 
@@ -105,10 +99,17 @@ fn parseConfigFile(allocator: std.mem.Allocator, io: std.Io, path: []const u8) !
 }
 
 fn parseConfigSource(allocator: std.mem.Allocator, source: [:0]const u8) !Config {
-    const zon_config = std.zon.parse.fromSliceAlloc(ZonConfig, allocator, source, null, .{}) catch {
+    var arena: std.heap.ArenaAllocator = .init(allocator);
+    defer arena.deinit();
+    var diagnostics: std.zon.parse.Diagnostics = undefined;
+    const zon_config = std.zon.parse.fromSlice(ZonConfig, .{
+        .gpa = allocator,
+        .arena = arena.allocator(),
+        .source = source,
+        .diagnostics = &diagnostics,
+    }) catch {
         return error.ParseError;
     };
-    defer std.zon.parse.free(allocator, zon_config);
 
     var config: Config = .{};
 
