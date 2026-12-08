@@ -96,6 +96,7 @@ pub fn addLint(
         run.addDirectoryArg(path);
         addPathInputs(b, run, path);
     }
+    addPathInputs(b, run, b.path(".ziglint.zon"));
     run.expectExitCode(0);
     return &run.step;
 }
@@ -108,7 +109,10 @@ fn addPathInputs(b: *std.Build, run: *std.Build.Step.Run, lazy_path: std.Build.L
     };
 
     const io = src.owner.graph.io;
-    const stat = src.owner.root.statFile(io, src.sub_path) catch return;
+    const stat = src.owner.root.statFile(io, src.sub_path) catch {
+        b.dependOnDirectoryContents(lazy_path.dirname());
+        return;
+    };
     if (stat.kind == .directory) {
         var dir = src.owner.root.openDir(io, src.sub_path, .{ .iterate = true }) catch return;
         defer dir.close(io);
@@ -120,6 +124,7 @@ fn addPathInputs(b: *std.Build, run: *std.Build.Step.Run, lazy_path: std.Build.L
             }
         }
     } else if (stat.kind == .file) {
+        b.dependOnFileMetadata(lazy_path);
         run.addFileInput(lazy_path);
     }
 }
