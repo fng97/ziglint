@@ -116,10 +116,13 @@ fn addPathInputs(b: *std.Build, run: *std.Build.Step.Run, lazy_path: std.Build.L
     if (stat.kind == .directory) {
         var dir = src.owner.root.openDir(io, src.sub_path, .{ .iterate = true }) catch return;
         defer dir.close(io);
+        b.dependOnDirectoryContents(lazy_path);
         var walker = dir.walk(b.allocator) catch return;
         defer walker.deinit();
         while (walker.next(io) catch null) |entry| {
-            if (entry.kind == .file and std.mem.endsWith(u8, entry.basename, ".zig")) {
+            if (entry.kind == .directory) {
+                b.dependOnDirectoryContents(lazy_path.path(run.step.owner, entry.path));
+            } else if (entry.kind == .file and std.mem.endsWith(u8, entry.basename, ".zig")) {
                 run.addFileInput(lazy_path.path(run.step.owner, entry.path));
             }
         }

@@ -14,6 +14,8 @@ Changes a user of ziglint notices, newest first, in the
 
 - `addLint` reruns when the project's `.ziglint.zon` changes, instead of
   reporting a cached result.
+- `addLint` lints `.zig` files added under a linted directory without needing
+  `build.zig` to change.
 - Z034, Z035, and Z036 resolve aliases through enclosing blocks and containers.
   Local aliases work, and shadowed names no longer resolve to file-scope declarations.
 
